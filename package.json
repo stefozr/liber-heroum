@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node smoke.mjs",
     "test": "vitest run",
-    "assets:webp": "node scripts/convert-webp.mjs"
+    "assets:webp": "node scripts/convert-webp.mjs",
+    "bestiary": "node scripts/build-bestiary.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

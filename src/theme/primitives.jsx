@@ -389,4 +389,4 @@ function AbilityCard({ ability, kind = '', onClick, selected, dimmed }) {
 
 // Expose to window so other files can use these in shared scope
 
-export { OrnDivider, GlyphRow, Crest, renderGlyph, renderRich, Pill, SavePill, Tag, Button, IconButton, TopBar, H1, H2, H3, H4Meta, Eyebrow, Deck, DropCap, StatTile, SelCard, CardDrawer, Modal, PowerRoll, FeatureTable, AbilityCard };
+export { OrnDivider, GlyphRow, Crest, renderGlyph, renderRich, Pill, SavePill, Tag, Button, IconButton, TopBar, H1, H2, H3, H4Meta, Eyebrow, Deck, DropCap, StatTile, SelCard, CardDrawer, Modal, PowerRoll, FeatureTable, AbilityCard, actionTagClass };

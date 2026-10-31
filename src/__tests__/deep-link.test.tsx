@@ -106,6 +106,8 @@ describe('parseHash / navToHash', () => {
     expect(parseHash('#/hero/abc')).toEqual({ view: 'hero', id: 'abc' });
     expect(parseHash('#/hero/abc/')).toEqual({ view: 'hero', id: 'abc' });
     expect(parseHash('#/campaign/g%201')).toEqual({ view: 'campaign', id: 'g 1' });
+    expect(parseHash('#/bestiary')).toEqual({ view: 'bestiary' });
+    expect(parseHash('#/bestiary/goblin-assassin')).toEqual({ view: 'bestiary', id: 'goblin-assassin' });
     expect(parseHash('#/hero/')).toBeNull();
     expect(parseHash('#/nonsense')).toBeNull();
     expect(parseHash('')).toBeNull();
@@ -119,6 +121,8 @@ describe('parseHash / navToHash', () => {
     expect(navToHash({ view: 'campaigns' })).toBe('#/campaigns');
     expect(navToHash({ view: 'admin' })).toBe('#/admin');
     expect(navToHash({ view: 'roster' })).toBe('#/');
+    expect(navToHash({ view: 'bestiary' })).toBe('#/bestiary');
+    expect(navToHash({ view: 'bestiary', bestiaryId: 'rival-fury-e2' })).toBe('#/bestiary/rival-fury-e2');
   });
 });
 
@@ -169,6 +173,29 @@ describe('App deep-link resolution', () => {
     lsStore.set('test-session/view', 'campaigns');
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.cmp-page-head')).not.toBeNull());
+  });
+
+  it('#/bestiary/<id> opens the Bestiary on that creature and keeps the link', async () => {
+    const entry = (id: string, name: string) => ({
+      id, kind: 'monster', group: 'goblin', name, level: 1, echelon: 1, ev: '3', evNum: 3,
+      organization: 'Horde', role: 'Ambusher', keywords: ['Goblin', 'Humanoid'], size: '1S', speed: 6,
+      stamina: '15', stability: 0, freeStrike: 2, characteristics: [-2, 2, 0, 0, -1], features: [],
+    });
+    const fixture = {
+      source: {}, groups: { goblin: { name: 'Goblins' } }, glossary: {}, roleAdvancements: {},
+      entries: [entry('goblin-archer', 'Goblin Archer'), entry('goblin-assassin', 'Goblin Assassin')],
+    };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => fixture })) as any;
+    try {
+      window.location.hash = '#/bestiary/goblin-assassin';
+      const { container } = render(<App />);
+      await waitFor(() => expect(container.querySelector('.bst-name')?.textContent).toBe('Goblin Assassin'));
+      expect(window.location.hash).toBe('#/bestiary/goblin-assassin');
+      expect(container.querySelector('.bst-row.on')?.textContent).toContain('Goblin Assassin');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('an OAuth fragment is ignored and boots to the roster', async () => {

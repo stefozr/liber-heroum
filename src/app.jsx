@@ -13,6 +13,7 @@ import { Wizard } from './wizard.jsx';
 import { Creator } from './creator/Creator.jsx';
 import { getCreatorPref, setCreatorPref as storeCreatorPref, editorViewFor, isEditorView } from './creator/preference.js';
 import { PlayView } from './play.jsx';
+import { BestiaryScreen } from './bestiary/BestiaryScreen.jsx';
 import { careerAutoCollisions, effectiveCareerSkills, classGrantCollisions, effectiveClassGrants, effectiveComplicationSkills, formerLifeDef, resolvedAncestryTraits, ancestrySignatures, parseCareerSkills, PERK_CHOICES, perkDef } from './wizard/helpers.js';
 import { LEVELUP_DATA, CENSOR_DOMAIN_1, makeContext, levelChoicesFor } from './levelup.jsx';
 import { DOMAIN_1ST_FEATURES } from './data/conduit-domains.js';
@@ -28,7 +29,7 @@ const LS_VIEW = `${DS.K.session}/view`;   // last view is a per-device UI prefer
 const NOOP_UPDATE = () => {};             // read-only PlayView: mutations are no-ops
 
 // ── Hash router (deep links) ──
-// '#/hero/<id>' | '#/campaign/<id>' | '#/campaigns' | '#/admin' | '#/'.
+// '#/hero/<id>' | '#/campaign/<id>' | '#/campaigns' | '#/admin' | '#/bestiary[/<id>]' | '#/'.
 // Only '#/'-prefixed hashes are ours — the OAuth callback ('#access_token=…')
 // must pass through untouched for supabase-js to consume.
 function parseHash(h) {
@@ -37,13 +38,15 @@ function parseHash(h) {
   if (!seg) return { view: 'roster' };
   if (seg === 'campaigns') return { view: 'campaigns' };
   if (seg === 'admin') return { view: 'admin' };
+  if (seg === 'bestiary') return id ? { view: 'bestiary', id: decodeURIComponent(id) } : { view: 'bestiary' };
   if (seg === 'hero' && id) return { view: 'hero', id: decodeURIComponent(id) };
   if (seg === 'campaign' && id) return { view: 'campaign', id: decodeURIComponent(id) };
   return null;
 }
 // wizard, creator and play all serialize to '#/hero/<id>' — the URL deliberately
 // never encodes editability (or layout); opening it re-derives the view via openCharacter.
-function navToHash({ view, activeId, activeCampaignId }) {
+function navToHash({ view, activeId, activeCampaignId, bestiaryId }) {
+  if (view === 'bestiary') return bestiaryId ? `#/bestiary/${encodeURIComponent(bestiaryId)}` : '#/bestiary';
   if ((isEditorView(view) || view === 'play') && activeId) return `#/hero/${encodeURIComponent(activeId)}`;
   if (view === 'campaign' && activeCampaignId) return `#/campaign/${encodeURIComponent(activeCampaignId)}`;
   if (view === 'campaigns') return '#/campaigns';
@@ -439,6 +442,7 @@ function App() {
   const pendingNavRef = React.useRef(parseHash(window.location.hash));
   const [activeId, setActiveId] = useState(null);
   const [activeCampaignId, setActiveCampaignId] = useState(null);
+  const [bestiaryId, setBestiaryId] = useState(null);   // the Bestiary's selected creature
   const [backView, setBackView] = useState({ view: 'roster' }); // where a hero editor returns to
   const [view, setView] = useState(() =>
     pendingNavRef.current ? 'roster' : (localStorage.getItem(LS_VIEW) || 'roster'));
@@ -808,6 +812,11 @@ function App() {
     } else if (nav.view === 'campaigns') {
       resolvingNavRef.current = true;
       setView('campaigns');
+    } else if (nav.view === 'bestiary') {
+      // An unknown creature id is harmless: the Bestiary falls back to its first entry.
+      resolvingNavRef.current = true;
+      setBestiaryId(nav.id || null);
+      setView('bestiary');
     } // 'roster' → already there
   }, [booting, currentUser, characters, campaigns, openCharacter, reportSyncError]);
 
@@ -947,6 +956,7 @@ function App() {
       setView(s.view);
       setActiveId(s.activeId ?? null);
       setActiveCampaignId(s.activeCampaignId ?? null);
+      setBestiaryId(s.bestiaryId ?? null);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -967,15 +977,18 @@ function App() {
     // screen; writing the baseline for it would wedge a synthetic '#/' entry
     // under every refreshed deep link. Skip exactly that commit.
     if (resolvingNavRef.current) { resolvingNavRef.current = false; return; }
-    const loc = { dsNav: { view, activeId, activeCampaignId } };
-    const hash = navToHash({ view, activeId, activeCampaignId });
-    if (!historyReadyRef.current) {
+    const loc = { dsNav: { view, activeId, activeCampaignId, bestiaryId } };
+    const hash = navToHash({ view, activeId, activeCampaignId, bestiaryId });
+    // Browsing creatures inside the Bestiary rewrites its entry rather than stacking
+    // one per creature, so Back leaves the Bestiary instead of replaying every pick.
+    const withinBestiary = view === 'bestiary' && window.history.state?.dsNav?.view === 'bestiary';
+    if (!historyReadyRef.current || withinBestiary) {
       window.history.replaceState(loc, '', hash);   // baseline entry for this session
       historyReadyRef.current = true;
     } else {
       window.history.pushState(loc, '', hash);
     }
-  }, [view, activeId, activeCampaignId, booting, currentUser]);
+  }, [view, activeId, activeCampaignId, bestiaryId, booting, currentUser]);
 
   // ─── Surface opacity ───
   // The :root default is 1; the app is designed at 0.85 and every --surface-*
@@ -985,9 +998,9 @@ function App() {
     document.body.style.setProperty('--surface-alpha', '0.85');
   }, []);
 
-  // The roster / campaign views share the top app bar; the wizard & play views
-  // own their full chrome and stand alone.
-  const chromeView = view === 'roster' || view === 'campaigns' || view === 'campaign' || view === 'admin';
+  // The roster / campaign / bestiary views share the top app bar; the wizard & play
+  // views own their full chrome and stand alone.
+  const chromeView = view === 'roster' || view === 'campaigns' || view === 'campaign' || view === 'admin' || view === 'bestiary';
 
   return (
     <>
@@ -1071,6 +1084,9 @@ function App() {
                   onOpen={(id) => openCharacter(id, { view: 'admin' })}
                   onDelete={deleteCharacter}
                 />
+              )}
+              {view === 'bestiary' && (
+                <BestiaryScreen selectedId={bestiaryId} onSelect={setBestiaryId} />
               )}
             </div>
           </div>

@@ -389,6 +389,9 @@ function AppBar({ view, onNav, heroCount, campaignCount, user, onSignOut, onRena
               All Heroes <span className="ds-count">{allCount}</span>
             </button>
           )}
+          <button className={`ds-tab ${view === 'bestiary' ? 'on' : ''}`} onClick={() => onNav('bestiary')}>
+            Bestiary
+          </button>
         </nav>
       }
       right={<AccountMenu user={user} onSignOut={onSignOut} onRename={onRename} />}
